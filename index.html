@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Potcake Arcade | Survivor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: #0a0a0c; color: white; font-family: 'Inter', sans-serif; overflow: hidden; touch-action: none; margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        .arcade-border { border: 4px solid #333; box-shadow: 0 0 20px rgba(0,255,150,0.2); border-radius: 1.5rem; }
+        #gameCanvas { width: 100%; max-width: 400px; aspect-ratio: 1/1; background: #000; display: block; touch-action: none; border-radius: 1.5rem; }
+        .neon-text { text-shadow: 0 0 10px rgba(251, 191, 36, 0.8); color: #fbbf24; }
+        .ui-panel { background: rgba(20, 20, 25, 0.8); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        #game-over-screen { display: none; position: absolute; inset: 0; z-index: 100; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; flex-direction: column; border-radius: 1.5rem; }
+        .shake { animation: shake 0.2s ease-in-out; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+    </style>
+</head>
+<body class="p-4">
+
+    <div class="mb-4 text-center">
+        <h1 class="text-3xl font-black tracking-tighter neon-text">POTCAKE ARCADE</h1>
+    </div>
+
+    <div class="w-full max-w-[400px] ui-panel rounded-2xl p-4 mb-4 flex justify-between items-center">
+        <div>
+            <p class="text-[10px] uppercase tracking-widest text-gray-400">Score</p>
+            <p id="score-display" class="text-2xl font-mono font-bold text-green-400">0000</p>
+        </div>
+        <div id="life-display" class="text-xl">❤️❤️❤️</div>
+        <div class="text-right">
+            <p class="text-[10px] uppercase tracking-widest text-gray-400">Level</p>
+            <p id="level-display" class="text-2xl font-mono font-bold text-blue-400">1</p>
+        </div>
+    </div>
+
+    <div class="w-full max-w-[400px] relative arcade-border">
+        <canvas id="gameCanvas" width="800" height="800"></canvas>
+        <div id="game-over-screen">
+            <p class="text-white text-sm font-bold uppercase tracking-widest mb-2">System Failure</p>
+            <p id="final-score" class="text-7xl font-black mb-8 italic neon-text">0</p>
+            <button onclick="startGame()" class="bg-white text-black px-12 py-4 rounded-full font-bold uppercase hover:bg-green-400 transition-colors">Reboot</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Game State
+        let gameActive = false, score = 0, lives = 3, level = 1;
+        let player = { x: 400, y: 650, w: 120, h: 120, targetX: 400, speed: 0.15 };
+        let items = [], particles = [];
+        
+        // Asset Loading
+        const potcakeImg = new Image();
+        potcakeImg.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='80'%3E🐶%3C/text%3E%3C/svg%3E";
+
+        function createParticle(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random()-0.5)*10, 
+                    vy: (Math.random()-0.5)*10, 
+                    life: 1.0, color
+                });
+            }
+        }
+
+        function startGame() {
+            document.getElementById('game-over-screen').style.display = 'none';
+            score = 0; lives = 3; level = 1; items = []; particles = [];
+            updateUI();
+            gameActive = true;
+            animate();
+        }
+
+        function updateUI() {
+            document.getElementById('score-display').innerText = score.toString().padStart(4, '0');
+            document.getElementById('level-display').innerText = level;
+            document.getElementById('life-display').innerText = "❤️".repeat(lives);
+        }
+
+        function animate() {
+            if (!gameActive) return;
+            ctx.fillStyle = '#0a0a0c';
+            ctx.fillRect(0, 0, 800, 800);
+
+            // Smooth Player Movement (Lerp)
+            player.x += (player.targetX - player.x) * player.speed;
+
+            // Draw Player
+            ctx.drawImage(potcakeImg, player.x - player.w/2, player.y, player.w, player.h);
+
+            // Spawn Logic
+            if (Math.random() < 0.03 + (level * 0.01)) {
+                items.push({
+                    x: Math.random() * 700 + 50,
+                    y: -50,
+                    type: Math.random() > 0.9 ? 'gold' : 'bone',
+                    speed: 5 + level
+                });
+            }
+
+            // Update Items
+            for (let i = items.length - 1; i >= 0; i--) {
+                let it = items[i];
+                it.y += it.speed;
+
+                // Draw Item
+                ctx.font = it.type === 'gold' ? "60px Arial" : "40px Arial";
+                ctx.fillText(it.type === 'gold' ? "🦴" : "🦴", it.x, it.y);
+
+                // Collision
+                let dist = Math.hypot(it.x - player.x, it.y - (player.y + 50));
+                if (dist < 70) {
+                    let points = it.type === 'gold' ? 50 : 10;
+                    score += points;
+                    createParticle(it.x, it.y, it.type === 'gold' ? '#fbbf24' : '#fff');
+                    items.splice(i, 1);
+                    if (score > level * 200) { level++; canvas.parentElement.classList.add('shake'); setTimeout(()=>canvas.parentElement.classList.remove('shake'),200); }
+                    updateUI();
+                } else if (it.y > 850) {
+                    items.splice(i, 1);
+                    lives--;
+                    updateUI();
+                    if (lives <= 0) gameActive = false, document.getElementById('game-over-screen').style.display = 'flex', document.getElementById('final-score').innerText = score;
+                }
+            }
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                ctx.fillStyle = `rgba(251, 191, 36, ${p.life})`;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        canvas.addEventListener('touchmove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            player.targetX = ((e.touches[0].clientX - rect.left) / rect.width) * 800;
+            e.preventDefault();
+        }, {passive: false});
+
+        startGame();
+    </script>
+</body>
+</html>
